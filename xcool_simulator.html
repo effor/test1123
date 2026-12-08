@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xcool simulator</title>
+<meta name="claude:search" content="xcool simulator is a playable riichi mahjong game in the browser against three computer opponents. You draw and discard tiles, declare riichi and chase a winning hand, but the table is rigged so the player can never win. It looks like a late-night mahjong parlor with ivory tiles on green felt. A joke Japanese mahjong game, similar to a rigged casino simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@600;900&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: smoky late-night parlor, deadpan and mean.
+   IDEA: an automatic mahjong table with the house's thumb on the scale.
+   PICTURE: the table itself — felt, ponds, ivory tiles.
+   COLOUR and TYPE: felt green, ivory tiles, lacquer red; Noto Serif JP faces, Zen Kaku Gothic text.
+   LAYOUT: modest header, table square, your hand under it, controls beneath. */
+:root{color-scheme:light dark;--bg:light-dark(#1d2a22,#0e1511);--felt:light-dark(#1f6a47,#17523a);--felt2:light-dark(#18573a,#103a29);--ink:#f3efe4;--mute:#b9c7bc;--ivory:#fbf6e8;--ivory2:#e6dcc2;--back:#c0392b;--red:#d23b2f;--gold:#e8b54a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(ellipse at top,#2b3c31,var(--bg) 60%);color:var(--ink);font:16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button{font:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 18px;max-width:980px;margin:0 auto;padding:18px 16px 8px}
+h1{font:900 clamp(28px,5vw,44px)/1.05 "Noto Serif JP",serif;margin:0;letter-spacing:-.01em}
+h1 span{color:var(--red)}
+.sub{color:var(--mute);font-size:14px}
+.stats{display:flex;gap:14px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.stats b{color:var(--ink)}
+</style>
+<header>
+  <h1>xcool <span>simulator</span></h1>
+  <div class="stats"><span>Hands played <b id="stHands">0</b></span><span>Hands won <b>0</b></span><span>Points lost <b id="stLost">0</b></span></div>
+</header>
+
+<style>
+:root{--tw:clamp(24px,6.2vw,46px);--pw:clamp(17px,3.5vw,28px);--bw:clamp(10px,2vw,16px)}
+main{max-width:980px;margin:0 auto;padding:0 10px 30px}
+.table{position:relative;background:radial-gradient(circle at 50% 45%,var(--felt),var(--felt2));border:10px solid #4a2c1a;border-radius:22px;box-shadow:inset 0 0 60px #0007,0 16px 40px #0008;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto auto auto;gap:8px;padding:10px}
+.opp{display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;text-align:center}
+.oTop{grid-column:1/4}
+.oLeft{grid-column:1;grid-row:2}.oRight{grid-column:3;grid-row:2}
+.plate{background:#0006;border-radius:10px;padding:4px 10px;font-size:13px;line-height:1.3;white-space:nowrap}
+.plate b{font-size:15px}.plate .w{color:var(--gold);font-family:"Noto Serif JP",serif;margin-right:4px}
+.plate.riichi{outline:2px solid var(--gold)}
+.plate.dealer::after{content:" 親";color:var(--red);font-weight:900}
+.backs{display:flex;flex-wrap:wrap;justify-content:center;gap:1px;max-width:100%}
+.bk{width:var(--bw);height:calc(var(--bw)*1.35);border-radius:3px;background:linear-gradient(#e05547,var(--back));box-shadow:0 2px 0 #7d2219}
+.pond{display:grid;grid-template-columns:repeat(6,var(--pw));gap:2px;justify-content:center;min-height:calc(var(--pw)*1.35)}
+.center{grid-column:2;grid-row:2;background:#0005;border-radius:14px;padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;text-align:center}
+.center .rd{font:900 20px "Noto Serif JP",serif}
+.center .sm{font-size:13px;color:var(--mute)}
+.dora{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.mine{grid-column:1/4;display:flex;flex-direction:column;align-items:center;gap:6px}
+</style>
+<main>
+<div class="table" id="table">
+  <div class="opp oTop"><div class="plate" id="pl2"></div><div class="backs" id="bk2"></div><div class="pond" id="pd2"></div></div>
+  <div class="opp oLeft"><div class="plate" id="pl3"></div><div class="backs" id="bk3"></div><div class="pond" id="pd3"></div></div>
+  <div class="center"><div class="rd" id="rd">East 1</div><div class="sm" id="wall">Wall: 70</div><div class="dora">Dora indicator <span id="dora"></span></div><div class="sm" id="sticks"></div></div>
+  <div class="opp oRight"><div class="plate" id="pl1"></div><div class="backs" id="bk1"></div><div class="pond" id="pd1"></div></div>
+  <div class="mine"><div class="pond" id="pd0"></div><div class="plate" id="pl0"></div></div>
+</div>
+
+<style>
+.tile{position:relative;width:var(--tw);height:calc(var(--tw)*1.36);background:linear-gradient(160deg,var(--ivory),var(--ivory2));border-radius:calc(var(--tw)*.14);box-shadow:0 calc(var(--tw)*.08) 0 #b9a77c,0 calc(var(--tw)*.1) 6px #0006;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;font-family:"Noto Serif JP",serif;font-weight:900;color:#1b1b1b;user-select:none;flex:none}
+.tile .n{font-size:calc(var(--tw)*.5)}
+.tile .s{font-size:calc(var(--tw)*.36);margin-top:calc(var(--tw)*.04)}
+.tile .h{font-size:calc(var(--tw)*.66)}
+.tile.m .s{color:var(--red)}.tile.p .n,.tile.p .s{color:#1e5aa8}.tile.s .n,.tile.s .s{color:#17804a}
+.tile.wind .h{color:#1b1b1b}.tile.haku .h{width:60%;height:62%;border:calc(var(--tw)*.06) solid #1e5aa8;border-radius:3px}
+.tile.hatsu .h{color:#17804a}.tile.chun .h{color:var(--red)}
+.pond .tile{--tw:var(--pw)}
+.pond .tile.side{transform:rotate(90deg) scale(.86)}
+.pond .tile.last{outline:2px solid var(--gold)}
+.hand{display:flex;justify-content:center;align-items:flex-end;gap:2px;margin:14px 0 6px;flex-wrap:nowrap;max-width:100%}
+.hand .tile{cursor:pointer;transition:transform .12s}
+.hand .tile:hover,.hand .tile:focus-visible{transform:translateY(-8px);outline:none}
+.hand .tile.gap{margin-left:calc(var(--tw)*.35)}
+.hand.off .tile{cursor:default}.hand.off .tile:hover{transform:none}
+.hand .tile.dim{opacity:.35;cursor:not-allowed}
+.hand .tile.ok{box-shadow:0 0 0 3px var(--gold),0 calc(var(--tw)*.08) 0 #b9a77c}
+.bar{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:6px}
+.btn{min-height:44px;padding:0 20px;border-radius:999px;border:0;background:#f3efe4;color:#1b1b1b;font-weight:700}
+.btn.red{background:var(--red);color:#fff}
+.btn.gold{background:var(--gold);color:#1b1b1b}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.msg{min-height:48px;text-align:center;color:var(--mute);font-size:15px;margin-top:8px}
+.msg b{color:var(--gold)}
+@media(max-width:600px){.table{border-width:6px;padding:6px;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr)}.pond{grid-template-columns:repeat(6,var(--pw))}:root{--pw:clamp(12px,3.6vw,20px);--bw:7px}.oLeft .pond,.oRight .pond{grid-template-columns:repeat(4,var(--pw))}.oLeft .plate,.oRight .plate{white-space:normal;font-size:12px;padding:4px 6px}.oLeft .plate b,.oRight .plate b{display:block;font-size:13px}}
+</style>
+<div class="hand" id="hand"></div>
+<div class="bar">
+  <button class="btn gold" id="bRiichi" disabled>Riichi</button>
+  <button class="btn red" id="bTsumo">Tsumo</button>
+  <button class="btn red" id="bRon">Ron</button>
+</div>
+<div class="msg" id="msg">Click a tile to discard it.</div>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.ov.on{display:flex}
+.card{background:#141c17;border:2px solid var(--gold);border-radius:18px;max-width:640px;width:100%;padding:22px;text-align:center;box-shadow:0 20px 60px #000;max-height:92vh;overflow:auto}
+.card h2{font:900 clamp(30px,6vw,48px)/1.05 "Noto Serif JP",serif;margin:0;color:var(--red)}
+.card .who{color:var(--mute);margin:6px 0 14px}
+.card .wh{display:flex;justify-content:center;gap:2px;flex-wrap:wrap;--tw:clamp(20px,5vw,36px);margin-bottom:14px}
+.card .wh .tile.win{margin-left:10px;box-shadow:0 0 0 3px var(--gold)}
+.yaku{list-style:none;padding:0;margin:0 auto 12px;max-width:320px;text-align:left}
+.yaku li{display:flex;justify-content:space-between;border-bottom:1px dashed #fff3;padding:3px 0}
+.pts{font:900 26px "Noto Serif JP",serif;color:var(--gold)}
+.quip{font-style:italic;color:var(--mute);margin:10px 0 16px}
+@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}
+.ov.on .card{animation:pop .25s ease-out}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--red);color:#fff;font:900 22px "Noto Serif JP",serif;padding:8px 22px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+.toast.on{opacity:1}
+</style>
+<div class="ov" id="ov"><div class="card" id="card"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NAMES=['You','Lady Luck','The House','Mr. Probability'];
+const WINDS=['東','南','西','北'];
+const KAN=['一','二','三','四','五','六','七','八','九'];
+const HON=['東','南','西','北','白','發','中'];
+const TNAME=i=>i<27?(i%9+1)+'mps'[Math.floor(i/9)]:['East','South','West','North','White','Green','Red'][i-27];
+const QUIPS=["Statistically, this was always going to happen.","Have you tried being luckier?","The wall remembers what you need. It disagrees.","That tile was dangerous. All tiles are dangerous.","Somewhere, a probability textbook is weeping for you.","You were so close. You will always be so close.","Skill issue. Or wall issue. Mostly wall issue.","Please insert another 25,000 points.","The tiles have unionized against you.","xcool simulator thanks you for your donation."];
+const TAUNTS=["Nice try.","That's not a winning hand. It never will be.","The button works. You don't.","Tsumo what, exactly?","Bold. Wrong, but bold.","Ron requires someone to deal into you. They won't."];
+const rnd=n=>Math.floor(Math.random()*n);
+const pick=a=>a[rnd(a.length)];
+
+/* ---------- hand logic ---------- */
+const cnt=arr=>{const c=Array(34).fill(0);for(const t of arr)c[t]++;return c};
+function sets(c){let i=0;while(i<34&&!c[i])i++;if(i===34)return true;
+  if(c[i]>=3){c[i]-=3;const r=sets(c);c[i]+=3;if(r)return true}
+  if(i<27&&i%9<7&&c[i+1]&&c[i+2]){c[i]--;c[i+1]--;c[i+2]--;const r=sets(c);c[i]++;c[i+1]++;c[i+2]++;if(r)return true}
+  return false}
+const TERM=[0,8,9,17,18,26,27,28,29,30,31,32,33];
+function isWin(c){let n=0;for(const v of c)n+=v;if(n!==14)return false;
+  if(c.filter(v=>v===2).length===7)return true;
+  if(TERM.every(t=>c[t]>=1)&&TERM.some(t=>c[t]===2))return true;
+  for(let p=0;p<34;p++)if(c[p]>=2){c[p]-=2;const r=sets(c);c[p]+=2;if(r)return true}
+  return false}
+function waits(arr13){const c=cnt(arr13),w=[];for(let t=0;t<34;t++){if(c[t]>=4)continue;c[t]++;if(isWin(c))w.push(t);c[t]--}return w}
+const completes=(arr13,t)=>{const c=cnt(arr13);c[t]++;return isWin(c)};
+
+/* ---------- tile rendering ---------- */
+function tileHTML(t,cls=''){
+  if(t<27){const s='mps'[Math.floor(t/9)],n=t%9;
+    const num=s==='m'?KAN[n]:(n+1),suit=s==='m'?'萬':s==='p'?'筒':'索';
+    return `<div class="tile ${s} ${cls}" data-t="${t}"><span class="n">${num}</span><span class="s">${suit}</span></div>`}
+  const k=t-27,c=k<4?'wind':k===4?'haku':k===5?'hatsu':'chun';
+  return `<div class="tile ${c} ${cls}" data-t="${t}"><span class="h">${k===4?'':HON[k]}</span></div>`}
+const doraOf=ind=>ind<27?Math.floor(ind/9)*9+(ind%9+1)%9:ind<31?27+(ind-27+1)%4:31+(ind-31+1)%3;
+
+/* ---------- state ---------- */
+const S={scores:[25000,25000,25000,25000],dealer:0,honba:0,sticks:0,hand:0,lost:0};
+let H=null;
+
+function newHand(){
+  const wall=[];for(let t=0;t<34;t++)for(let k=0;k<4;k++)wall.push(t);
+  for(let i=wall.length-1;i>0;i--){const j=rnd(i+1);[wall[i],wall[j]]=[wall[j],wall[i]]}
+  const dead=wall.splice(0,14);
+  H={wall,doraInd:dead[0],hands:[[],[],[],[]],ponds:[[],[],[],[]],riichi:[false,false,false,false],
+     drawn:null,discards:0,busy:true,riichiMode:false,pendingRiichi:false,last:null,
+     doomSeat:1+rnd(3),doomMode:Math.random()<.6?'ron':'tsumo',doomTurn:4+rnd(8)};
+  for(let s=0;s<4;s++)for(let k=0;k<13;k++)H.hands[s].push(H.wall.pop());
+  H.hands[0].sort((a,b)=>a-b);
+  S.hand++;$('stHands').textContent=S.hand;
+  say(`Hand ${S.hand}. You are <b>${WINDS[(4-S.dealer)%4]}</b>. Good luck. (You won't need it. It won't help.)`);
+  render();
+  turn(S.dealer);
+}
+function turn(s){if(s===0)playerDraw();else setTimeout(()=>oppTurn(s),420)}
+
+/* The rig: the wall never hands you a winning tile */
+function riggedDraw(){
+  const hand=H.hands[0];
+  for(let i=H.wall.length-1;i>=0;i--){
+    if(!completes(hand,H.wall[i])){const t=H.wall[i];H.wall.splice(i,1);return t}
+  }
+  return null;
+}
+function playerDraw(){
+  if(!H.wall.length)return exhaust();
+  const t=riggedDraw();if(t===null)return exhaust();
+  H.drawn=t;H.busy=false;render();
+  const w=waits(H.hands[0]);
+  if(H.riichi[0]){H.busy=true;setTimeout(()=>discard(14-1,true),650)}
+  else if(w.length)say(`Tenpai! Waiting on <b>${w.map(TNAME).join(', ')}</b>. Any moment now…`);
+}
+function full(){return H.drawn===null?H.hands[0].slice():H.hands[0].concat([H.drawn])}
+
+function discard(idx,isDrawn){
+  if(H.busy&&!H.riichi[0])return;
+  const all=full();const t=all[idx];
+  if(H.riichiMode){const rest=all.slice();rest.splice(idx,1);if(!waits(rest).length)return}
+  const rest=all.slice();rest.splice(idx,1);rest.sort((a,b)=>a-b);
+  H.hands[0]=rest;H.drawn=null;H.busy=true;
+  const decl=H.riichiMode;
+  if(decl){H.riichiMode=false;H.riichi[0]=true;S.scores[0]-=1000;S.sticks++;toast('Riichi!')}
+  H.ponds[0].push({t,side:decl});H.last=[0,H.ponds[0].length-1];H.discards++;
+  render();
+  if(H.doomMode==='ron'&&(H.discards>=H.doomTurn||(decl&&Math.random()<.55)))
+    return setTimeout(()=>oppWin(H.doomSeat,'ron',t),500);
+  turn(1);
+}
+
+function oppTurn(s){
+  if(!H.wall.length)return exhaust();
+  const d=H.wall.pop();H.hands[s].push(d);
+  if(H.doomMode==='tsumo'&&s===H.doomSeat&&H.discards>=H.doomTurn)return oppWin(s,'tsumo',d);
+  // discard anything that does NOT complete the player's hand
+  const h=H.hands[s];let opts=h.map((t,i)=>i).filter(i=>!completes(H.hands[0],h[i]));
+  if(!opts.length){const j=rnd(H.wall.length);[h[0],H.wall[j]]=[H.wall[j],h[0]];opts=[0]}
+  const iso=opts.filter(i=>h[i]>=27&&h.filter(x=>x===h[i]).length===1);
+  const i=iso.length?pick(iso):pick(opts);const t=h.splice(i,1)[0];
+  let side=false;
+  if(s===H.doomSeat&&!H.riichi[s]&&H.discards>=H.doomTurn-2&&S.scores[s]>=1000){side=true;H.riichi[s]=true;S.scores[s]-=1000;S.sticks++;toast(`${NAMES[s]}: Riichi!`)}
+  H.ponds[s].push({t,side});H.last=[s,H.ponds[s].length-1];
+  render();
+  turn((s+1)%4);
+}
+
+/* ---------- building the opponent's winning hand ---------- */
+function visibleCounts(){const c=cnt(H.hands[0]);for(const p of H.ponds)for(const x of p)c[x.t]++;c[H.doraInd]++;return c}
+function buildHand(win,type){
+  const vis=visibleCounts();
+  if(type==='ron')vis[win]--; // the winning tile itself is visible in the pond
+  const dora=doraOf(H.doraInd);
+  for(let tries=0;tries<400;tries++){
+    const c=Array(34).fill(0);const room=t=>4-vis[t]-c[t];
+    // kokushi, rarely
+    if(tries===0&&TERM.includes(win)&&Math.random()<.06&&TERM.every(t=>room(t)>=1)){
+      const extra=pick(TERM.filter(t=>room(t)>=2));if(extra!==undefined){TERM.forEach(t=>c[t]++);c[extra]++;if(c[win]>=1)return {c,koku:true}}
+    }
+    let ok=true,groups=3,needPair=true;
+    // place the winning tile in a run, a triplet or the pair
+    const r=Math.random();
+    if(win<27&&r<.55){const lo=Math.max(win%9-2,0),hi=Math.min(win%9,6);const st=Math.floor(win/9)*9+lo+rnd(hi-lo+1);
+      for(let k=0;k<3;k++)c[st+k]++;}
+    else if(r<.8)c[win]+=3;
+    else{c[win]+=2;groups=4;needPair=false}
+    if(c.some((v,t)=>v>0&&room(t)<0))continue;
+    const suit=Math.random()<.35?rnd(3):-1; // sometimes flush-ish
+    for(let g=0;g<groups&&ok;g++){
+      let placed=false;
+      for(let a=0;a<30&&!placed;a++){
+        const pDora=Math.random()<.3;
+        if(Math.random()<.6){const s=suit>=0?suit:rnd(3);const st=s*9+rnd(7);
+          if([0,1,2].every(k=>room(st+k)>=1)){for(let k=0;k<3;k++)c[st+k]++;placed=true}}
+        else{const t=pDora?dora:(suit>=0?suit*9+rnd(9):rnd(34));if(room(t)>=3){c[t]+=3;placed=true}}
+      }
+      if(!placed)ok=false;
+    }
+    if(needPair&&ok){let placed=false;for(let a=0;a<30&&!placed;a++){const t=Math.random()<.3?dora:(suit>=0?suit*9+rnd(9):rnd(34));if(room(t)>=2){c[t]+=2;placed=true}}if(!placed)ok=false}
+    if(ok&&isWin(c.slice()))return {c,koku:false};
+  }
+  const c=Array(34).fill(0);[0,1,2,3,4,5,6,7,8,9,10,11,win,win].forEach(t=>c[t]++);return {c,koku:false};
+}
+function scoreHand(res,type,seat){
+  const {c,koku}=res;const y=[];
+  if(koku)return {y:[['Kokushi musou (Thirteen Orphans)','Yakuman']],han:13,yakuman:true};
+  if(H.riichi[seat])y.push(['Riichi',1]);
+  if(H.riichi[seat]&&Math.random()<.4)y.push(['Ippatsu',1]);
+  if(type==='tsumo')y.push(['Menzen tsumo',1]);
+  const tiles=[];c.forEach((v,t)=>{for(let k=0;k<v;k++)tiles.push(t)});
+  if(tiles.every(t=>t<27&&t%9>0&&t%9<8))y.push(['Tanyao (All simples)',1]);
+  const suits=new Set(tiles.filter(t=>t<27).map(t=>Math.floor(t/9)));const hon=tiles.some(t=>t>=27);
+  if(suits.size===1)y.push(hon?['Honitsu (Half flush)',3]:['Chinitsu (Full flush)',6]);
+  for(const d of [31,32,33])if(c[d]>=3)y.push([`Yakuhai (${HON[d-27]})`,1]);
+  if(c.filter(v=>v===2).length===7)y.push(['Chiitoitsu (Seven pairs)',2]);
+  if(!y.length)y.push(['Haitei raoyue (Last tile, apparently)',1]);
+  const dn=c[doraOf(H.doraInd)];if(dn)y.push(['Dora',dn]);
+  if(H.riichi[seat]){const u=rnd(4);if(u)y.push(['Ura dora',u])}
+  const han=y.reduce((a,b)=>a+b[1],0);return {y,han,yakuman:false};
+}
+const BASE=h=>h>=13?32000:h>=11?24000:h>=8?16000:h>=6?12000:h>=5?8000:[0,1000,2000,3900,7700][h];
+const LIMIT=h=>h>=13?'Yakuman':h>=11?'Sanbaiman':h>=8?'Baiman':h>=6?'Haneman':h>=5?'Mangan':'';
+const up=x=>Math.ceil(x/100)*100;
+
+function oppWin(seat,type,t){
+  H.busy=true;
+  const res=buildHand(t,type);const sc=scoreHand(res,type,seat);
+  const winnerDealer=seat===S.dealer;let base=BASE(sc.han);if(winnerDealer)base=up(base*1.5);
+  let youPay;
+  if(type==='ron'){youPay=base+S.honba*300;S.scores[0]-=youPay;S.scores[seat]+=youPay}
+  else{
+    const share=s=>(winnerDealer?up(base/3):(s===S.dealer?up(base/2):up(base/4)))+S.honba*100;
+    youPay=share(0);
+    for(let s=0;s<4;s++)if(s!==seat){const p=share(s);S.scores[s]-=p;S.scores[seat]+=p}
+  }
+  S.scores[seat]+=S.sticks*1000;S.sticks=0;S.lost+=youPay;$('stLost').textContent=S.lost.toLocaleString('en');
+  toast(type==='ron'?'Ron!':'Tsumo!');
+  // tiles shown: hand without the winning tile, then winning tile
+  const c=res.c.slice();c[t]--;const tiles=[];c.forEach((v,i)=>{for(let k=0;k<v;k++)tiles.push(i)});
+  const limit=sc.yakuman?'Yakuman':LIMIT(sc.han);
+  const head=type==='ron'?`${NAMES[seat]} rons your ${TNAME(t)}`:`${NAMES[seat]} draws the ${TNAME(t)} — tsumo`;
+  setTimeout(()=>{
+    showCard(`<h2>${type==='ron'?'ロン!':'ツモ!'}</h2><div class="who">${head}</div>
+      <div class="wh">${tiles.map(x=>tileHTML(x)).join('')}${tileHTML(t,'win')}</div>
+      <ul class="yaku">${sc.y.map(([n,h])=>`<li><span>${n}</span><span>${typeof h==='number'?h+' han':h}</span></li>`).join('')}</ul>
+      <div class="pts">${limit?limit+' · ':''}You pay ${youPay.toLocaleString('en')}</div>
+      <div class="quip">${pick(QUIPS)}</div>
+      <button class="btn gold" id="next">${S.scores[0]<0?'See the damage':'Next hand'}</button>`);
+    $('next').onclick=()=>afterHand(winnerDealer);
+  },700);
+}
+function exhaust(){
+  H.busy=true;const pay=3000;S.scores[0]-=pay;for(let s=1;s<4;s++)S.scores[s]+=1000;S.lost+=pay;$('stLost').textContent=S.lost.toLocaleString('en');
+  showCard(`<h2>流局</h2><div class="who">Exhaustive draw</div><p>The committee has reviewed your hand and ruled it <b>noten</b>. Everyone else was somehow tenpai.</p>
+    <div class="pts">You pay 3,000</div><div class="quip">${pick(QUIPS)}</div><button class="btn gold" id="next">Next hand</button>`);
+  $('next').onclick=()=>afterHand(false);
+}
+function afterHand(repeat){
+  if(repeat)S.honba++;else{S.honba=0;S.dealer=(S.dealer+1)%4}
+  if(S.scores[0]<0)return gameOver();
+  hideCard();newHand();
+}
+function gameOver(){
+  const rank=[0,1,2,3].sort((a,b)=>S.scores[b]-S.scores[a]);
+  showCard(`<h2>飛び</h2><div class="who">Busted after ${S.hand} hand${S.hand>1?'s':''}. You won 0 of them, which is every single one you were allowed to win.</div>
+    <ul class="yaku">${rank.map((s,i)=>`<li><span>${i+1}. ${NAMES[s]}</span><span>${S.scores[s].toLocaleString('en')}</span></li>`).join('')}</ul>
+    <div class="quip">Thank you for playing xcool simulator. Your points have been redistributed to people who deserve them.</div>
+    <button class="btn gold" id="again">Lose again</button>`);
+  $('again').onclick=()=>{Object.assign(S,{scores:[25000,25000,25000,25000],dealer:0,honba:0,sticks:0,hand:0,lost:0});$('stLost').textContent='0';hideCard();newHand()};
+}
+
+/* ---------- UI ---------- */
+function showCard(h){$('card').innerHTML=h;$('ov').classList.add('on');setTimeout(()=>{const b=$('card').querySelector('button');b&&b.focus()},50)}
+function hideCard(){$('ov').classList.remove('on')}
+function say(h){$('msg').innerHTML=h}
+let tt;function toast(s){const e=$('toast');e.textContent=s;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1100)}
+
+function riichiOptions(){if(H.riichi[0]||H.drawn===null||S.scores[0]<1000)return [];
+  const all=full();return all.map((t,i)=>i).filter(i=>{const r=all.slice();r.splice(i,1);return waits(r).length>0})}
+
+function render(){
+  for(let s=0;s<4;s++){
+    const wind=WINDS[(s-S.dealer+4)%4];
+    const pl=$('pl'+s);pl.className='plate'+(H.riichi[s]?' riichi':'')+(s===S.dealer?' dealer':'');
+    pl.innerHTML=`<span class="w">${wind}</span><b>${NAMES[s]}</b> · ${S.scores[s].toLocaleString('en')}`;
+    $('pd'+s).innerHTML=H.ponds[s].map((x,i)=>tileHTML(x.t,(x.side?'side ':'')+(H.last&&H.last[0]===s&&H.last[1]===i?'last':''))).join('');
+    if(s)$('bk'+s).innerHTML='<div class="bk"></div>'.repeat(H.hands[s].length);
+  }
+  $('rd').textContent=`East ${S.dealer+1}${S.honba?' · '+S.honba+' honba':''}`;
+  $('wall').textContent=`Wall: ${H.wall.length}`;
+  $('dora').innerHTML=tileHTML(H.doraInd);$('dora').firstChild.style.setProperty('--tw','24px');
+  $('sticks').textContent=S.sticks?`Riichi sticks: ${S.sticks}`:'';
+  const opts=H.riichiMode?riichiOptions():null;
+  const all=full();
+  $('hand').className='hand'+(H.busy?' off':'');
+  $('hand').innerHTML=all.map((t,i)=>{let c='';if(i===13)c+='gap ';if(opts)c+=opts.includes(i)?'ok':'dim';return tileHTML(t,c).replace('<div ',`<div tabindex="0" data-i="${i}" `)}).join('');
+  $('bRiichi').disabled=H.busy||!riichiOptions().length;
+  $('bRiichi').textContent=H.riichiMode?'Cancel':'Riichi';
+}
+$('hand').addEventListener('click',e=>{const el=e.target.closest('.tile');if(!el||H.busy)return;discard(+el.dataset.i)});
+$('hand').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const el=e.target.closest('.tile');if(!el||H.busy)return;e.preventDefault();discard(+el.dataset.i)});
+$('bRiichi').onclick=()=>{H.riichiMode=!H.riichiMode;render();if(H.riichiMode)say('Pick a highlighted tile to discard and declare riichi. What could go wrong?')};
+$('bTsumo').onclick=()=>toast(pick(TAUNTS));
+$('bRon').onclick=()=>toast(pick(TAUNTS));
+newHand();
+}
+</script>
+</body>
+</html>
